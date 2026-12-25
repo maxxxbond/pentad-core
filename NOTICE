@@ -1,0 +1,19 @@
+Pentad Core is derived from Pentad (https://github.com/maxxxbond/pentad), by
+maxxxbond and the Pentad contributors, GPL-3.0-only. See LICENSE and TRADEMARK.md.
+Upstream commit: d919cbbad847f3a42c56f28c730b0ede15f529d0
+
+Unmodified source imports:
+  quickshell/logic/worker-protocol.mjs -> src/worker-v1.mjs
+  quickshell/logic/compositor.mjs -> src/shell-desktop-model.mjs
+  LICENSE, TRADEMARK.md
+Modified source imports:
+  tests/quickshell/worker-protocol.test.mjs -> tests/upstream-worker.test.mjs
+    (only the module import path changed).
+  packages/widget-api/v1/contracts.d.ts -> src/wire.d.ts
+    (existing Result and Failure declarations extracted; wire/desktop types added).
+Everything else first authored for this extraction. No Quickshell or website
+assets are bundled. Do not fork the same transport/algorithm per desktop.
+
+The full upstream LICENSES/ inventory is included unchanged at the maintainer's
+request. These notices are retained for continuity; listing them does not mean
+the respective fonts, icons, artwork or third-party assets are bundled here.

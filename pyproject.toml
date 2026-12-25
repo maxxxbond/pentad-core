@@ -1,0 +1,15 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pentad-core"
+version = "0.1.0"
+description = "Pentad v1 wire value builders, with no GUI or OS dependencies"
+requires-python = ">=3.9"
+license = "GPL-3.0-only"
+license-files = ["LICENSE", "NOTICE", "TRADEMARK.md", "LICENSES/*.txt"]
+readme = "README.md"
+dependencies = []
+[tool.setuptools.packages.find]
+where = ["python"]

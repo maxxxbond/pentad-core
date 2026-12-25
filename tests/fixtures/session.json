@@ -1,0 +1,7 @@
+[
+  {"type":"hello","protocol":1,"worker":"1","ops":["file.run"]},
+  {"type":"request","id":1,"op":"file.run","payload":{"operation":"checksum","inputs":[],"options":{"algorithm":"sha256"},"text":"Pentad"},"timeoutMs":120000},
+  {"type":"progress","id":1,"data":{"fraction":0.5}},
+  {"type":"cancel","id":1},
+  {"type":"result","id":1,"result":{"ok":false,"reason":"cancelled","message":"Canceled"}}
+]

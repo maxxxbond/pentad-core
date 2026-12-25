@@ -1,0 +1,29 @@
+{
+  "name": "@pentad/core",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Portable Pentad worker v1 and desktop integration contracts, not a daemon",
+  "type": "module",
+  "license": "GPL-3.0-only",
+  "exports": {
+    "./worker/v1": "./src/worker-v1.mjs",
+    "./desktop/v1": "./src/desktop-v1.mjs",
+    "./shell/desktop-model": "./src/shell-desktop-model.mjs",
+    "./contracts/v1": {
+      "types": "./src/wire.d.ts"
+    }
+  },
+  "files": [
+    "src",
+    "docs",
+    "examples",
+    "NOTICE",
+    "LICENSE",
+    "TRADEMARK.md",
+    "LICENSES"
+  ],
+  "scripts": {
+    "test": "node --test tests/*.test.mjs",
+    "test:python": "python3 -m unittest discover -s tests -p test_*.py"
+  }
+}

@@ -1,0 +1,16 @@
+# Desktop provider boundary (v1)
+
+Products ask for an action (e.g. `capture.screenshot`); they do not choose a program based on an unchecked desktop-name string. A host supplies an **ordered, trusted** list of providers exposing `id, probe(capability), invoke(capability,input,{signal})`. The Shell can supply an in-process provider via its existing compositor services. A normal app can supply a portal provider or an optional native integration enabled by its host. These providers are **not** bundled with this first core package.
+
+Inspect is for rendering a usable entry or a precise reason. It MUST NOT open a chooser, record, read screen pixels or make a persistent grant. `ready` means the provider can attempt a request; `prompt` means it requires user interaction. Don't cache probe answers as permissions. Invoke re-probes and then uses at most one backend. Unsupported is the only preflight state permitting fallback in the configured list. A probe returning denied/unavailable/unknown or throwing produces no fallback. A denied/cancelled/unsupported/failed *invocation* is final; never silently try grim or another route after a portal cancellation. A backend must honour in-flight cancellation according to its native protocol and report the terminal result truthfully.
+
+| Requested job | Portable route to implement | Native/shell-only boundary |
+| --- | --- | --- |
+| Single screenshot | [Screenshot portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.Screenshot.html), obtain URI only on success. Region from the portal UI when available or crop acquired image in-app. | Exact window, active output, bespoke selection overlay: advertise independently; a successful screenshot alone proves none of them. |
+| Record a source | [ScreenCast portal](https://flatpak.github.io/xdg-desktop-portal/docs/doc-org.freedesktop.portal.ScreenCast.html), negotiate session/source and PipeWire connection. End session on stop; no blanket promise of mic/system audio or capture of all sources. | Existing wf-recorder backend on appropriate native sessions, never forced in a sandbox. No unattended replay promise after a cancelled/lost grant. |
+| Open/choose a file | Desktop file chooser/URI APIs in the frontend. A selected file grants only the access provided; don't assume arbitrary FS access from a portal document URI. | Host packaging controls access; do not make a filename or grant global. |
+| Find / move windows and workspaces | No promise of a universal enumerator. | Hyprland/Niri IPC, or tested opt-in GNOME Shell/KWin bridge if needed. Stable session-scoped identities; stale IDs yield unavailable/device-removed. |
+
+D-Bus is a transport; neither its presence nor a running portal/PipeWire daemon proves a specific action works. Configure providers according to actual interface availability, per-action semantics, session and sandbox policy. Never register the raw backend when its use would bypass the host's sandbox contract. Desktop names are diagnostic context; report unavailable instead of adding a misleading button.
+
+**Verified here:** terminal tests of routing, denial, changed availability, cancellation, invalid providers, and legacy normalizer; no real desktop screen captured, no GNOME extension/KWin script installed, and no new Niri/Hyprland support claimed.
