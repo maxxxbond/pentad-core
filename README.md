@@ -7,6 +7,7 @@ Local-first contracts for the Pentad app family. Core lets a host send a job, fi
 | Entry | What is genuinely implemented |
 | --- | --- |
 | `src/worker-v1.mjs` | Existing transport-independent JS worker client, extracted byte-for-byte. Queue before handshake, advertised operation list, cancellation, progress/partial/finish, bounded recovery. Host owns process and timers. |
+| `src/actions-v1.mjs` | Portable action discovery, context matching, personal alias/pin/affinity hints and single-attempt, explicitly authorized dispatch for host-provided adapters. No launcher, usage store or grant. |
 | `src/desktop-v1.mjs` | Side-effect-free capability inspection contract and a single-attempt, re-probing dispatcher for **injected** desktop providers. No provider is installed by Core. |
 | `python/pentad_core` | Zero-runtime-dependency JSON/JSONL builders for Python callers. Not a second worker or a process supervisor. |
 | `src/wire.d.ts`, `tests/fixtures` | Language-neutral examples of exactly what crosses the worker or CLI boundary, and TS shapes drawing on the existing widget Result contract. |
@@ -37,4 +38,4 @@ The latter sends a raw file-operation payload to `pentad-tools run --protocol 1`
 
 A user may install only Tools. A file operation needs neither a compositor adapter nor a resident worker. A Capture frontend, in contrast, must request a frame from the desktop; OCR/markup work on that frame independently. Don't try to make app-specific state, rendering code or file algorithms part of Core.
 
-[Wire format](docs/protocol-v1.md) · [Platform contract](docs/desktop.md) · [Product migration plan](docs/migration.md) · [UI and interaction standard](docs/ui-contract-v1.md) · [Origin and licensing](NOTICE).
+[Action registry](docs/actions-v1.md) · [Wire format](docs/protocol-v1.md) · [Platform contract](docs/desktop.md) · [Product migration plan](docs/migration.md) · [UI and interaction standard](docs/ui-contract-v1.md) · [Origin and licensing](NOTICE).
