@@ -29,6 +29,12 @@ export const WORKER_OPS = [
 
 const isPlain = value => !!value && typeof value === 'object' && !Array.isArray(value);
 const fail = (reason, message) => ({ ok: false, reason, message: message || '' });
+const beforeDispatch = (reason, message) => ({ ok: false, reason, message: message || '', notDispatched: true });
+
+export function canFallbackFileRun(result) {
+  return isPlain(result) && result.ok === false && result.notDispatched === true
+    && (result.reason === 'unavailable' || result.reason === 'unsupported');
+}
 
 export function defaultTimeoutMs(op) {
   return typeof op === 'string' && op.indexOf('llm.') === 0 ? WORKER_LLM_TIMEOUT_MS : WORKER_DEFAULT_TIMEOUT_MS;
@@ -119,8 +125,8 @@ export class WorkerClient {
     this.lastActivityMs = this.clock();
     if (typeof op !== 'string' || !op) { this.settle(entry, fail('invalid-input', 'missing op')); return id; }
     if (payload !== undefined && !isPlain(payload)) { this.settle(entry, fail('invalid-input', 'payload must be an object')); return id; }
-    if (this.state === 'crash-loop' || this.state === 'unavailable') { this.settle(entry, fail('unavailable', this.state)); return id; }
-    if (this.state === 'ready' && this.opSet && !this.opSet.has(op)) { this.settle(entry, fail('unsupported', op)); return id; }
+    if (this.state === 'crash-loop' || this.state === 'unavailable') { this.settle(entry, beforeDispatch('unavailable', this.state)); return id; }
+    if (this.state === 'ready' && this.opSet && !this.opSet.has(op)) { this.settle(entry, beforeDispatch('unsupported', op)); return id; }
     entry.line = encodeRequest(id, op, payload, entry.timeoutMs);
     if (entry.line === null) { this.settle(entry, fail('invalid-input', 'request is larger than 1 MiB or not serializable')); return id; }
     this.entries.set(id, entry);
@@ -237,6 +243,9 @@ export class WorkerClient {
     } else if (message.type === 'result') {
       this.entries.delete(id);
       const result = message.result;
+      // Wire data cannot grant permission to retry a potentially completed
+      // write, even if a future worker erroneously includes this field.
+      if (isPlain(result) && Object.prototype.hasOwnProperty.call(result, 'notDispatched')) delete result.notDispatched;
       this.settle(entry, isPlain(result) && typeof result.ok === 'boolean' ? result : fail('invalid-response', 'malformed result'));
     }
     return { kill: false };
@@ -251,7 +260,7 @@ export class WorkerClient {
     this.opSet = new Set(Array.isArray(message.ops) ? message.ops.filter(op => typeof op === 'string') : []);
     this.state = 'ready';
     for (const [id, entry] of [...this.entries]) {
-      if (!this.opSet.has(entry.op)) { this.entries.delete(id); this.settle(entry, fail('unsupported', entry.op)); }
+      if (!this.opSet.has(entry.op)) { this.entries.delete(id); this.settle(entry, beforeDispatch('unsupported', entry.op)); }
       // A retire during start keeps queued work for the next process instead of losing it.
       else if (!this.retiring) this.send(entry);
     }
@@ -275,7 +284,7 @@ export class WorkerClient {
   failQueued(reason, message) {
     const all = [...this.entries.values()];
     this.entries.clear();
-    for (const entry of all) this.settle(entry, fail(reason, message));
+    for (const entry of all) this.settle(entry, entry.sent ? fail(reason, message) : beforeDispatch(reason, message));
   }
 
   settle(entry, result) {
