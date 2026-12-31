@@ -13,4 +13,8 @@ Inspect is for rendering a usable entry or a precise reason. It MUST NOT open a 
 
 D-Bus is a transport; neither its presence nor a running portal/PipeWire daemon proves a specific action works. Configure providers according to actual interface availability, per-action semantics, session and sandbox policy. Never register the raw backend when its use would bypass the host's sandbox contract. Desktop names are diagnostic context; report unavailable instead of adding a misleading button.
 
+## Pure Shell compatibility model
+
+`src/shell-desktop-model.mjs` retains the upstream normalized monitor/workspace/window data shape. A title change, move, or unknown PID keeps the existing object; a different known positive PID on the same address creates a replacement object. An explicit close calls `forgetWindow(address)` before the next snapshot, so even an ID/PID combination reused by the compositor has a different object lifetime. A missing window in a full snapshot also retires that object. These identities help the host avoid using stale UI state; they are not native authorization, and the host still verifies the actual provider, session epoch, target and user intent. Shell can pin this byte-identical portable model locally without moving its IPC or permissions into Core.
+
 **Verified here:** terminal tests of routing, denial, changed availability, cancellation, invalid providers, and legacy normalizer; no real desktop screen captured, no GNOME extension/KWin script installed, and no new Niri/Hyprland support claimed.
