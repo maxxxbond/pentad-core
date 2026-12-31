@@ -3,10 +3,14 @@ maxxxbond and the Pentad contributors, GPL-3.0-only. See LICENSE and TRADEMARK.m
 Upstream commit: d919cbbad847f3a42c56f28c730b0ede15f529d0
 
 Unmodified source imports:
-  quickshell/logic/worker-protocol.mjs -> src/worker-v1.mjs
   quickshell/logic/compositor.mjs -> src/shell-desktop-model.mjs
   LICENSE, TRADEMARK.md
 Modified source imports:
+  quickshell/logic/worker-protocol.mjs -> src/worker-v1.mjs
+    (initial extraction at the upstream commit above; updated to the byte-identical
+    tested candidate from Pentad PR #190, source commit
+    248bf9d6567588d39e5156244ffae9914295085f, preserving the local
+    pre-dispatch fallback proof; https://github.com/maxxxbond/pentad/pull/190).
   tests/quickshell/worker-protocol.test.mjs -> tests/upstream-worker.test.mjs
     (only the module import path changed).
   packages/widget-api/v1/contracts.d.ts -> src/wire.d.ts

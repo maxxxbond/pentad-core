@@ -6,7 +6,7 @@ Local-first contracts for the Pentad app family. Core lets a host send a job, fi
 
 | Entry | What is genuinely implemented |
 | --- | --- |
-| `src/worker-v1.mjs` | Existing transport-independent JS worker client, extracted byte-for-byte. Queue before handshake, advertised operation list, cancellation, progress/partial/finish, bounded recovery. Host owns process and timers. |
+| `src/worker-v1.mjs` | Canonical transport-independent JS worker client, extracted from Pentad and kept in sync through reviewed source revisions. Queue before handshake, advertised operation list, cancellation, progress/partial/finish, bounded recovery. Host owns process and timers. |
 | `src/actions-v1.mjs` | Portable action discovery, context matching, personal alias/pin/affinity hints and single-attempt, explicitly authorized dispatch for host-provided adapters. No launcher, usage store or grant. |
 | `src/desktop-v1.mjs` | Side-effect-free capability inspection contract and a single-attempt, re-probing dispatcher for **injected** desktop providers. No provider is installed by Core. |
 | `python/pentad_core` | Zero-runtime-dependency JSON/JSONL builders for Python callers. Not a second worker or a process supervisor. |
