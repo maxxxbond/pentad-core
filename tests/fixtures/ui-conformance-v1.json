@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "description": "Portable acceptance matrix; requests evidence, never implies platform certification.",
+  "cases": [
+    {"id":"UI-SCALE","environment":"offscreen+real","variants":["1.0","1.25","1.5","2.0"],"expect":"no clipped essential controls; consistent device-independent layout; real mixed-DPI screen transition separately"},
+    {"id":"UI-VIEWPORT","environment":"offscreen+real","variants":["310x340","540x690","800x600","1280x800"],"expect":"all essential actions reachable; responsive sidebar or scroll; visible status and progress"},
+    {"id":"UI-PALETTE","environment":"offscreen+real","variants":["system","light","dark","high-contrast"],"expect":"readable text and focus; selected state not color only; theme switch preserves input"},
+    {"id":"UI-FONT","environment":"offscreen+real","variants":["default","system-large","font-fallback"],"expect":"no overlap, elision with full accessible label, native metrics not doubled"},
+    {"id":"UI-LOCALE","environment":"offscreen+real","variants":["English","Ukrainian","German","RTL","long-pseudo","Unicode-file"],"expect":"label and controls fit or wrap; correct direction; no filename corruption"},
+    {"id":"UI-KEYBOARD","environment":"real","variants":["Tab","Shift+Tab","Enter","Space","Escape","Save","Undo"],"expect":"all actions reachable; focus visible; no keyboard trap; safe cancellation"},
+    {"id":"UI-A11Y","environment":"real","variants":["screen-reader","reduced-motion","high-contrast"],"expect":"correct roles/names/states; no animation dependence; accessible progress/error"},
+    {"id":"FLOW-HANDOFF","environment":"isolated+real","variants":["selected-file","text","URI","missing-provider","permission-denied"],"expect":"typed validated handoff; discover side-effect-free; denial terminal; no secret or implicit upload"},
+    {"id":"FLOW-JOB","environment":"isolated+real","variants":["success","cancel","timeout","restart","stale-result"],"expect":"single job owner; no duplicate execution; progress terminal; partial output cleanup; no silent re-run"},
+    {"id":"PLATFORM-CAPABILITY","environment":"real","variants":["Wayland","X11","other-explicitly-supported-backend"],"expect":"actual per-capability test; missing functionality reported truthfully; no blanket OS support claim"}
+  ]
+}
