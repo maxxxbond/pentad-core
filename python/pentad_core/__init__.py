@@ -47,3 +47,23 @@ def request(ident, op, payload, timeout_ms=120000):
 def cancel(ident):
     _positive_id(ident)
     return {"type":"cancel", "id":ident}
+
+
+ACTION_VERSION = 1
+MAX_ACTION_MANIFEST_BYTES = 2 * 1024 * 1024
+
+
+def action_manifest(actions):
+    """Build portable provider metadata; the host's v1 registry validates
+    descriptors and binds the provider identity. This builder does not grant
+    access or run any action. Return an independent JSON-compatible value."""
+    if not isinstance(actions, (tuple, list)) or len(actions) > 4096:
+        raise ValueError("invalid action manifest")
+    try:
+        raw = json.dumps({"protocol": ACTION_VERSION, "actions": list(actions)},
+                         ensure_ascii=False, allow_nan=False, separators=(",", ":")).encode("utf-8")
+    except (TypeError, ValueError, UnicodeError, RecursionError):
+        raise ValueError("invalid action manifest") from None
+    if len(raw) > MAX_ACTION_MANIFEST_BYTES:
+        raise ValueError("action manifest exceeds limit")
+    return json.loads(raw)

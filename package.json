@@ -11,11 +11,17 @@
     "./shell/desktop-model": "./src/shell-desktop-model.mjs",
     "./contracts/v1": {
       "types": "./src/wire.d.ts"
-    }
+    },
+    "./actions/v1": {
+      "types": "./src/actions-v1.d.ts",
+      "default": "./src/actions-v1.mjs"
+    },
+    "./schemas/actions-v1": "./schemas/actions-v1.schema.json"
   },
   "files": [
     "src",
     "docs",
+    "schemas",
     "examples",
     "NOTICE",
     "LICENSE",
