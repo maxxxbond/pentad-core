@@ -17,3 +17,9 @@ assets are bundled. Do not fork the same transport/algorithm per desktop.
 The full upstream LICENSES/ inventory is included unchanged at the maintainer's
 request. These notices are retained for continuity; listing them does not mean
 the respective fonts, icons, artwork or third-party assets are bundled here.
+
+Subsequent desktop-model sync:
+  src/shell-desktop-model.mjs is now the byte-identical Shell main version at
+  ec2e1449e58a4a52be5249d3c654d445b9acb57a, including the upstream window lifetime
+  changes in 113697d36ade7ecafb4d281b7a6bb2e777892527. The attribution above
+  records the initial extraction; the updated source retains the same license.
