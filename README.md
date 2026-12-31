@@ -37,4 +37,4 @@ The latter sends a raw file-operation payload to `pentad-tools run --protocol 1`
 
 A user may install only Tools. A file operation needs neither a compositor adapter nor a resident worker. A Capture frontend, in contrast, must request a frame from the desktop; OCR/markup work on that frame independently. Don't try to make app-specific state, rendering code or file algorithms part of Core.
 
-[Wire format](docs/protocol-v1.md) · [Platform contract](docs/desktop.md) · [Product migration plan](docs/migration.md) · [Origin and licensing](NOTICE).
+[Wire format](docs/protocol-v1.md) · [Platform contract](docs/desktop.md) · [Product migration plan](docs/migration.md) · [UI and interaction standard](docs/ui-contract-v1.md) · [Origin and licensing](NOTICE).
