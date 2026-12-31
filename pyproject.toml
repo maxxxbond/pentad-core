@@ -13,3 +13,6 @@ readme = "README.md"
 dependencies = []
 [tool.setuptools.packages.find]
 where = ["python"]
+
+[tool.setuptools.data-files]
+"share/pentad-core/schemas" = ["schemas/actions-v1.schema.json"]

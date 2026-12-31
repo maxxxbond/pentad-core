@@ -1,0 +1,57 @@
+{
+  "providers": [
+    {
+      "providerId": "pentad.tools",
+      "manifest": {
+        "protocol": 1,
+        "actions": [
+          {
+            "id": "pdf.compress",
+            "label": "Compress PDF",
+            "description": "Make a smaller copy",
+            "aliases": ["pdf shrink", "стиснути pdf"],
+            "icon": "tools/pdf",
+            "surfaces": ["spotlight","context","command"],
+            "input": {"kinds":["file"],"mimeTypes":["application/pdf"],"minimum":1,"maximum":100},
+            "parameters": [{"id":"level","label":"Quality","type":"choice","required":true,"choices":["screen","ebook","printer"],"default":"ebook"}],
+            "effects": ["read","write-copy"]
+          },
+          {
+            "id": "pdf.lock",
+            "label": "Protect PDF",
+            "aliases": ["pdf password"],
+            "surfaces": ["context","spotlight"],
+            "input": {"kinds":["file"],"mimeTypes":["application/pdf"],"minimum":1,"maximum":1},
+            "parameters": [{"id":"password","label":"New password","type":"secret","required":true,"maxLength":512,"maxBytes":127}],
+            "effects": ["read","write-copy"]
+          },
+          {
+            "id":"qr.create",
+            "label":"Create QR code",
+            "aliases":["qr","куар"],
+            "surfaces":["spotlight","context","shortcut"],
+            "input":{"kinds":["text","url"],"minimum":0,"maximum":1},
+            "parameters":[{"id":"theme","label":"Theme","type":"choice","required":false,"choices":["classic","glacier","berry","amber"],"default":"classic"}],
+            "effects":["write-copy"]
+          }
+        ]
+      }
+    },
+    {
+      "providerId":"pentad.calendar",
+      "manifest":{"protocol":1,"actions":[{"id":"event.create","label":"New calendar event","aliases":["event","зустріч"],"surfaces":["spotlight","command"],"input":{"kinds":[],"minimum":0,"maximum":0},"parameters":[{"id":"title","label":"Title","type":"text","required":true,"maxLength":200}],"effects":["settings"]}]}
+    },
+    {
+      "providerId":"pentad.capture",
+      "manifest":{"protocol":1,"actions":[{"id":"image.annotate","label":"Annotate screenshot","aliases":["markup"],"surfaces":["spotlight","context"],"input":{"kinds":["file"],"mimeTypes":["image/*"],"minimum":1,"maximum":1},"effects":["read","write-copy"]}]}
+    },
+    {
+      "providerId":"desktop.apps",
+      "manifest":{"protocol":1,"actions":[
+        {"id":"game.cs2","label":"Counter-Strike 2","aliases":["cs","кс"],"surfaces":["spotlight","shortcut"],"input":{"kinds":[],"minimum":0,"maximum":0},"effects":["launch"]},
+        {"id":"browser","label":"Chromium","aliases":["web"],"surfaces":["spotlight","shortcut"],"input":{"kinds":[],"minimum":0,"maximum":0},"effects":["launch"]},
+        {"id":"editor","label":"Code Editor","surfaces":["spotlight"],"input":{"kinds":[],"minimum":0,"maximum":0},"effects":["launch"]}
+      ]}
+    }
+  ]
+}
