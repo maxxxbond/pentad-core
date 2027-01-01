@@ -37,6 +37,39 @@ export function canFallbackFileRun(result) {
     && (result.reason === 'unavailable' || result.reason === 'unsupported');
 }
 
+// A beforeSend guard is a trusted host-local synchronous decision, not a wire field,
+// capability grant or provider call. Only fixed Result reasons are allowed through; do not
+// propagate callback messages, exception contents, arbitrary fields or fallback markers.
+const guardReasons = new Set([
+  'unavailable', 'device-removed', 'denied', 'timeout', 'unsupported', 'conflict', 'io',
+  'safe-mode', 'preview', 'superseded', 'invalid-response', 'service-missing', 'service-stopped',
+  'cancelled', 'busy', 'invalid-input'
+]);
+const invalidGuard = () => fail('denied', 'request authorization check failed');
+function dispatchAuthorization(guard) {
+  try {
+    const value = guard();
+    if (!isPlain(value)) return invalidGuard();
+    if ('then' in value) {
+      // Reject promises/thenables without awaiting or invoking an arbitrary then method.
+      // Consume rejection of a real Promise (including a cross-realm one) without propagating it.
+      if (typeof Promise === 'function') {
+        try { Promise.prototype.then.call(value, undefined, () => {}); } catch (error) {}
+      }
+      return invalidGuard();
+    }
+    const keys = Object.keys(value);
+    const ok = Object.getOwnPropertyDescriptor(value, 'ok');
+    if (!ok || !ok.enumerable || !Object.prototype.hasOwnProperty.call(ok, 'value')) return invalidGuard();
+    if (keys.length === 1 && ok.value === true) return { ok: true };
+    const reason = Object.getOwnPropertyDescriptor(value, 'reason');
+    if (keys.length === 2 && ok.value === false && reason && reason.enumerable
+        && Object.prototype.hasOwnProperty.call(reason, 'value') && guardReasons.has(reason.value))
+      return fail(reason.value, 'request denied before dispatch');
+  } catch (error) { /* authorization errors fail closed, without exposing error contents */ }
+  return invalidGuard();
+}
+
 export function defaultTimeoutMs(op) {
   return typeof op === 'string' && op.indexOf('llm.') === 0 ? WORKER_LLM_TIMEOUT_MS : WORKER_DEFAULT_TIMEOUT_MS;
 }
@@ -89,10 +122,11 @@ export class WorkerClient {
     this.writeLine = typeof opts.write === 'function' ? opts.write : () => {};
     this.clock = typeof opts.now === 'function' ? opts.now : () => Date.now();
     this.nextId = 1;
-    this.entries = new Map();   // id -> { op, onProgress, onPartial, onResult, timeoutMs, line, sent }
+    this.entries = new Map();   // id -> { op, callbacks, beforeSend, checking, timeoutMs, line, sent }
     this.crashes = [];
     this.opSet = null;          // ops announced by the last hello
     this.retiring = false;
+    this.transportGeneration = 0;
     this.state = 'idle';        // idle | starting | ready | crash-loop | unavailable
     this.lastActivityMs = this.clock();
     this.downSinceMs = 0;       // when the state last became crash-loop or unavailable
@@ -112,9 +146,13 @@ export class WorkerClient {
   }
 
   // Returns the request id. onResult is called exactly once, possibly before this returns.
+  // Optional beforeSend() is synchronous host-only policy: { ok: true } or
+  // { ok: false, reason }. Rechecked immediately before each actual wire attempt.
   request(op, payload, options) {
     const opts = options || {};
     const id = this.nextId++;
+    let hook;
+    try { hook = opts.beforeSend; } catch (error) { hook = null; }
     const entry = {
       op,
       onProgress: typeof opts.onProgress === 'function' ? opts.onProgress : null,
@@ -122,11 +160,14 @@ export class WorkerClient {
       onResult: typeof opts.onResult === 'function' ? opts.onResult : null,
       timeoutMs: Number.isFinite(opts.timeoutMs) && opts.timeoutMs > 0 ? Math.floor(opts.timeoutMs) : defaultTimeoutMs(op),
       line: '',
-      sent: false
+      sent: false,
+      beforeSend: typeof hook === 'function' ? hook : null,
+      checking: false
     };
     this.lastActivityMs = this.clock();
     if (typeof op !== 'string' || !op) { this.settle(entry, fail('invalid-input', 'missing op')); return id; }
     if (payload !== undefined && !isPlain(payload)) { this.settle(entry, fail('invalid-input', 'payload must be an object')); return id; }
+    if (hook !== undefined && typeof hook !== 'function') { this.settle(entry, invalidGuard()); return id; }
     if (this.state === 'crash-loop' || this.state === 'unavailable') { this.settle(entry, beforeDispatch('unavailable', this.state)); return id; }
     if (this.state === 'ready' && this.opSet && !this.opSet.has(op)) { this.settle(entry, beforeDispatch('unsupported', op)); return id; }
     entry.line = encodeRequest(id, op, payload, entry.timeoutMs);
@@ -152,6 +193,7 @@ export class WorkerClient {
   // The process is running: wait for hello. Returns the same shape as stopped().
   started() {
     if (this.state === 'crash-loop' || this.state === 'unavailable') return this.decision(false, 0);
+    this.transportGeneration++;
     this.state = 'starting';
     this.retiring = false;
     this.opSet = null;
@@ -172,6 +214,7 @@ export class WorkerClient {
 
   // The process ended. Returns { restart, delayMs, state }.
   stopped(nowMs) {
+    this.transportGeneration++;
     const at = Number.isFinite(nowMs) ? nowMs : this.clock();
     this.lastActivityMs = at;
     this.opSet = null;
@@ -205,12 +248,17 @@ export class WorkerClient {
   // The adapter then closes the process and calls stopped() as usual.
   retire() {
     if (this.state === 'idle') return;
+    this.transportGeneration++;
     this.retiring = true;
     if (this.state === 'ready') this.writeLine(encodeShutdown());
   }
 
   // Leaves crash-loop / unavailable, e.g. after the user asks to retry.
   reset() {
+    // Healthy reset alone leaves the same transport generation. Leaving a down state or
+    // clearing a retirement invalidates a decision tied to the previous lifecycle.
+    if (this.retiring || this.state === 'crash-loop' || this.state === 'unavailable')
+      this.transportGeneration++;
     this.crashes = [];
     this.retiring = false;
     if (this.state === 'crash-loop' || this.state === 'unavailable') this.state = 'idle';
@@ -261,13 +309,14 @@ export class WorkerClient {
       return { kill: true };
     }
     const announced = new Set(Array.isArray(message.ops) ? message.ops.filter(op => typeof op === 'string') : []);
+    const generation = ++this.transportGeneration;
     this.opSet = announced;
     this.state = 'ready';
     for (const [id, entry] of [...this.entries]) {
       // A callback or write may stop/replace the process or cancel a later queued entry.
       // Do not continue draining an old snapshot, or ever reclassify a sent entry as unsent.
-      if (this.state !== 'ready' || this.opSet !== announced) break;
-      if (this.entries.get(id) !== entry || entry.sent) continue;
+      if (this.state !== 'ready' || this.opSet !== announced || this.transportGeneration !== generation) break;
+      if (this.entries.get(id) !== entry || entry.sent || entry.checking) continue;
       if (!announced.has(entry.op)) { this.entries.delete(id); this.settle(entry, beforeDispatch('unsupported', entry.op)); }
       // A retire during start keeps queued work for the next process instead of losing it.
       else if (!this.retiring) this.send(id, entry);
@@ -276,6 +325,37 @@ export class WorkerClient {
   }
 
   send(id, entry) {
+    if (this.entries.get(id) !== entry || entry.sent || entry.checking
+        || this.state !== 'ready' || this.retiring) return;
+    if (entry.beforeSend) {
+      const generation = this.transportGeneration, announced = this.opSet;
+      entry.checking = true;
+      const decision = dispatchAuthorization(entry.beforeSend);
+      entry.checking = false;
+      // The guard may have cancelled this request, stopped/replaced the worker, or re-entered
+      // hello. Never act on stale entry identities or on a previous transport generation.
+      if (this.entries.get(id) !== entry || entry.sent) return;
+      if (!decision.ok) {
+        this.entries.delete(id);
+        entry.line = '';
+        entry.beforeSend = null;
+        this.settle(entry, decision);
+        return;
+      }
+      if (this.state !== 'ready' || this.retiring || this.transportGeneration !== generation || this.opSet !== announced) {
+        // If a fresh hello already ran reentrantly it skipped this checking entry; settle it
+        // safely rather than strand it or retry recursively. Otherwise keep unsent work for
+        // the next hello, which will obtain a fresh authorization decision.
+        if (this.state === 'ready' && !this.retiring) {
+          this.entries.delete(id);
+          entry.line = '';
+          entry.beforeSend = null;
+          this.settle(entry, fail('service-stopped', 'worker changed during authorization'));
+        }
+        return;
+      }
+    }
+    entry.beforeSend = null;
     // Mark before writing: an exception or false may be reported after enqueue, so there is no
     // evidence the operation did not run. Erase a retained line that may contain a secret even
     // if writing throws. Never permit fallback or replay on an ambiguous delivery.
@@ -294,6 +374,7 @@ export class WorkerClient {
   }
 
   makeUnavailable() {
+    this.transportGeneration++;
     this.state = 'unavailable';
     this.downSinceMs = this.clock();
     this.failQueued('unavailable', 'worker unavailable');
@@ -302,7 +383,9 @@ export class WorkerClient {
   failQueued(reason, message) {
     const all = [...this.entries.values()];
     this.entries.clear();
-    for (const entry of all) this.settle(entry, entry.sent ? fail(reason, message) : beforeDispatch(reason, message));
+    // An in-progress authorization has no verdict yet. Never grant a fallback marker while
+    // a local policy check is evaluating, even if a reentrant callback takes the worker down.
+    for (const entry of all) this.settle(entry, entry.sent || entry.checking ? fail(reason, message) : beforeDispatch(reason, message));
   }
 
   settle(entry, result) {
