@@ -127,6 +127,9 @@ export class WorkerClient {
     this.opSet = null;          // ops announced by the last hello
     this.retiring = false;
     this.transportGeneration = 0;
+    // 'starting' also represents a scheduled retry during backoff, when no child exists.
+    // Only the adapter's actual started() notification opens a handshake window.
+    this.handshakeActive = false;
     this.stopDepth = 0;         // suppress lazy start during synchronous stop notification
     this.state = 'idle';        // idle | starting | ready | crash-loop | unavailable
     this.lastActivityMs = this.clock();
@@ -196,6 +199,7 @@ export class WorkerClient {
     if (this.state === 'crash-loop' || this.state === 'unavailable') return this.decision(false, 0);
     this.transportGeneration++;
     this.state = 'starting';
+    this.handshakeActive = true;
     this.retiring = false;
     this.opSet = null;
     // stopped() already removes sent requests. Never erase dispatch provenance on a surviving
@@ -206,7 +210,7 @@ export class WorkerClient {
 
   // The 5 s hello timer fired. The adapter must kill the process (kill: true); no restart follows.
   helloTimedOut() {
-    if (this.state !== 'starting') return this.decision(false, 0);
+    if (this.state !== 'starting' || !this.handshakeActive) return this.decision(false, 0);
     this.makeUnavailable();
     const out = this.decision(false, 0);
     out.kill = true;
@@ -217,12 +221,16 @@ export class WorkerClient {
   stopped(nowMs) {
     // A duplicate stop notification from a lost-result callback has no replacement process
     // to stop. If a replacement did start, its non-idle state and generation distinguish it.
-    if (this.stopDepth > 0 && (this.state === 'idle' || this.state === 'crash-loop' || this.state === 'unavailable'))
+    if (this.stopDepth > 0 && (this.state === 'idle' || this.state === 'crash-loop' || this.state === 'unavailable'
+        || (this.state === 'starting' && !this.handshakeActive)))
       return this.decision(false, 0);
     const generation = ++this.transportGeneration;
     const at = Number.isFinite(nowMs) ? nowMs : this.clock();
     this.lastActivityMs = at;
     this.opSet = null;
+    // Invalidate the old handshake before any lost-result callback. A callback can start a
+    // real replacement, whose new handshake must not be cleared by this old stop on return.
+    this.handshakeActive = false;
     if (this.state === 'unavailable' || this.state === 'crash-loop') return this.decision(false, 0);
     const intentional = this.retiring;
     this.retiring = false;
@@ -280,7 +288,10 @@ export class WorkerClient {
       this.transportGeneration++;
     this.crashes = [];
     this.retiring = false;
-    if (this.state === 'crash-loop' || this.state === 'unavailable') this.state = 'idle';
+    if (this.state === 'crash-loop' || this.state === 'unavailable') {
+      this.handshakeActive = false;
+      this.state = 'idle';
+    }
   }
 
   // Recovery for a user-initiated call: a worker that has been down for WORKER_RECOVERY_MS gets
@@ -325,7 +336,10 @@ export class WorkerClient {
   }
 
   hello(message) {
-    if (this.state !== 'starting') return { kill: false };
+    // A delayed old hello during restart backoff is not a new process. Wait for started(),
+    // then consume that handshake exactly once before considering the offered operations.
+    if (this.state !== 'starting' || !this.handshakeActive) return { kill: false };
+    this.handshakeActive = false;
     if (message.protocol !== WORKER_PROTOCOL) {
       this.makeUnavailable();
       return { kill: true };
@@ -397,6 +411,7 @@ export class WorkerClient {
 
   makeUnavailable() {
     this.transportGeneration++;
+    this.handshakeActive = false;
     this.state = 'unavailable';
     this.downSinceMs = this.clock();
     this.failQueued('unavailable', 'worker unavailable');
