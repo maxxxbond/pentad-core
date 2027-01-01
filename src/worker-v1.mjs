@@ -32,7 +32,8 @@ const fail = (reason, message) => ({ ok: false, reason, message: message || '' }
 const beforeDispatch = (reason, message) => ({ ok: false, reason, message: message || '', notDispatched: true });
 
 export function canFallbackFileRun(result) {
-  return isPlain(result) && result.ok === false && result.notDispatched === true
+  return isPlain(result) && result.ok === false
+    && Object.prototype.hasOwnProperty.call(result, 'notDispatched') && result.notDispatched === true
     && (result.reason === 'unavailable' || result.reason === 'unsupported');
 }
 
@@ -81,7 +82,8 @@ export function backoffMs(crashes) {
 }
 
 export class WorkerClient {
-  // options: { write(line), now() } ; now defaults to Date.now.
+  // options: { write(line), now() }; now defaults to Date.now. An explicit false or a throw
+  // from write means delivery is uncertain; a void return is normal for existing adapters.
   constructor(options) {
     const opts = options || {};
     this.writeLine = typeof opts.write === 'function' ? opts.write : () => {};
@@ -130,7 +132,7 @@ export class WorkerClient {
     entry.line = encodeRequest(id, op, payload, entry.timeoutMs);
     if (entry.line === null) { this.settle(entry, fail('invalid-input', 'request is larger than 1 MiB or not serializable')); return id; }
     this.entries.set(id, entry);
-    if (this.state === 'ready' && !this.retiring) this.send(entry);
+    if (this.state === 'ready' && !this.retiring) this.send(id, entry);
     return id;
   }
 
@@ -153,7 +155,8 @@ export class WorkerClient {
     this.state = 'starting';
     this.retiring = false;
     this.opSet = null;
-    for (const entry of this.entries.values()) entry.sent = false;
+    // stopped() already removes sent requests. Never erase dispatch provenance on a surviving
+    // entry, even if an adapter reports started twice before reporting the previous stop.
     this.lastActivityMs = this.clock();
     return this.decision(false, 0);
   }
@@ -257,22 +260,37 @@ export class WorkerClient {
       this.makeUnavailable();
       return { kill: true };
     }
-    this.opSet = new Set(Array.isArray(message.ops) ? message.ops.filter(op => typeof op === 'string') : []);
+    const announced = new Set(Array.isArray(message.ops) ? message.ops.filter(op => typeof op === 'string') : []);
+    this.opSet = announced;
     this.state = 'ready';
     for (const [id, entry] of [...this.entries]) {
-      if (!this.opSet.has(entry.op)) { this.entries.delete(id); this.settle(entry, beforeDispatch('unsupported', entry.op)); }
+      // A callback or write may stop/replace the process or cancel a later queued entry.
+      // Do not continue draining an old snapshot, or ever reclassify a sent entry as unsent.
+      if (this.state !== 'ready' || this.opSet !== announced) break;
+      if (this.entries.get(id) !== entry || entry.sent) continue;
+      if (!announced.has(entry.op)) { this.entries.delete(id); this.settle(entry, beforeDispatch('unsupported', entry.op)); }
       // A retire during start keeps queued work for the next process instead of losing it.
-      else if (!this.retiring) this.send(entry);
+      else if (!this.retiring) this.send(id, entry);
     }
     return { kill: false };
   }
 
-  send(entry) {
+  send(id, entry) {
+    // Mark before writing: an exception or false may be reported after enqueue, so there is no
+    // evidence the operation did not run. Erase a retained line that may contain a secret even
+    // if writing throws. Never permit fallback or replay on an ambiguous delivery.
     entry.sent = true;
-    this.writeLine(entry.line);
-    // A sent request is never sent again (stopped() drops it), and the line may carry a key
-    // (secret.store), so it is not kept until the result arrives.
+    const line = entry.line;
     entry.line = '';
+    try {
+      if (this.writeLine(line) === false) throw new Error('worker write failed');
+    } catch (error) {
+      // The transport can synchronously settle/stop the request before returning.
+      if (this.entries.get(id) === entry) {
+        this.entries.delete(id);
+        this.settle(entry, fail('service-stopped', 'worker transport write failed'));
+      }
+    }
   }
 
   makeUnavailable() {
