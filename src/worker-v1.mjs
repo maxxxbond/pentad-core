@@ -127,6 +127,7 @@ export class WorkerClient {
     this.opSet = null;          // ops announced by the last hello
     this.retiring = false;
     this.transportGeneration = 0;
+    this.stopDepth = 0;         // suppress lazy start during synchronous stop notification
     this.state = 'idle';        // idle | starting | ready | crash-loop | unavailable
     this.lastActivityMs = this.clock();
     this.downSinceMs = 0;       // when the state last became crash-loop or unavailable
@@ -135,7 +136,7 @@ export class WorkerClient {
   get busyCount() { return this.entries.size; }
 
   // True when requests wait and no process is running or coming: the adapter should start one.
-  get needsStart() { return this.state === 'idle' && this.entries.size > 0; }
+  get needsStart() { return this.stopDepth === 0 && this.state === 'idle' && this.entries.size > 0; }
 
   // Whether the worker takes this op: any v1 op while it can still start, the announced set when ready.
   accepts(op) {
@@ -214,34 +215,52 @@ export class WorkerClient {
 
   // The process ended. Returns { restart, delayMs, state }.
   stopped(nowMs) {
-    this.transportGeneration++;
+    // A duplicate stop notification from a lost-result callback has no replacement process
+    // to stop. If a replacement did start, its non-idle state and generation distinguish it.
+    if (this.stopDepth > 0 && (this.state === 'idle' || this.state === 'crash-loop' || this.state === 'unavailable'))
+      return this.decision(false, 0);
+    const generation = ++this.transportGeneration;
     const at = Number.isFinite(nowMs) ? nowMs : this.clock();
     this.lastActivityMs = at;
     this.opSet = null;
     if (this.state === 'unavailable' || this.state === 'crash-loop') return this.decision(false, 0);
     const intentional = this.retiring;
     this.retiring = false;
+    if (!intentional) {
+      const kept = [];
+      for (const time of this.crashes) if (at - time < WORKER_CRASH_WINDOW_MS) kept.push(time);
+      kept.push(at);
+      this.crashes = kept;
+    }
+    const crashLoop = !intentional && this.crashes.length >= WORKER_CRASH_LIMIT;
+    // The old pipe is already gone. Fence it before any lost-result callback: new requests
+    // queue (or fail pre-dispatch in a crash loop), and a stale hello cannot reopen this pipe.
+    // The adapter gets exactly one normal restart/backoff decision *after* callbacks.
+    this.state = crashLoop ? 'crash-loop' : 'idle';
+    if (crashLoop) this.downSinceMs = at;
     // Sent requests are lost with the process and never replayed; queued ones survive.
     const lost = [];
     for (const [id, entry] of [...this.entries]) if (entry.sent) { this.entries.delete(id); lost.push(entry); }
-    for (const entry of lost) this.settle(entry, fail('service-stopped', 'worker stopped'));
-    if (intentional) {
-      this.state = 'idle';
-      return this.decision(this.entries.size > 0, 0);
+    this.stopDepth++;
+    try {
+      for (const entry of lost) this.settle(entry, fail('service-stopped', 'worker stopped'));
+      // A callback can start a replacement or explicitly recover/reset a crash loop. Do not
+      // overwrite that newer lifecycle; if it is idle, still hand queued work to the adapter.
+      if (this.transportGeneration !== generation)
+        return this.decision(this.state === 'idle' && this.entries.size > 0, 0);
+      if (intentional) return this.decision(this.entries.size > 0, 0);
+      if (crashLoop) {
+        this.failQueued('unavailable', 'crash-loop');
+        if (this.transportGeneration !== generation)
+          return this.decision(this.state === 'idle' && this.entries.size > 0, 0);
+        return this.decision(false, 0);
+      }
+      const restart = this.entries.size > 0;
+      this.state = restart ? 'starting' : 'idle';
+      return this.decision(restart, backoffMs(this.crashes.length));
+    } finally {
+      this.stopDepth--;
     }
-    const kept = [];
-    for (const time of this.crashes) if (at - time < WORKER_CRASH_WINDOW_MS) kept.push(time);
-    kept.push(at);
-    this.crashes = kept;
-    if (this.crashes.length >= WORKER_CRASH_LIMIT) {
-      this.state = 'crash-loop';
-      this.downSinceMs = at;
-      this.failQueued('unavailable', 'crash-loop');
-      return this.decision(false, 0);
-    }
-    const restart = this.entries.size > 0;
-    this.state = restart ? 'starting' : 'idle';
-    return this.decision(restart, backoffMs(this.crashes.length));
   }
 
   // Intentional stop (idle exit, shell shutdown): asks the worker to shut down; not a crash.
@@ -287,6 +306,9 @@ export class WorkerClient {
     const id = message.id;
     if (!Number.isInteger(id) || !this.entries.has(id)) return { kill: false };
     const entry = this.entries.get(id);
+    // A worker has no authority over a queued, not-yet-attempted request, even if it guesses
+    // its id while retiring or while a reentrant local authorization check is evaluating.
+    if (!entry.sent) return { kill: false };
     if (message.type === 'progress') {
       if (entry.onProgress) this.guard(entry.onProgress, isPlain(message.data) ? message.data : {});
     } else if (message.type === 'partial') {
