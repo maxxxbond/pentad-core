@@ -1,6 +1,25 @@
-# Pentad Core
+<div align="center">
 
-Local-first contracts for the Pentad app family. Core lets a host send a job, find out what its desktop can actually do, and handle cancellation without importing the Pentad shell. It **does not** install a desktop, start a daemon, ship Qt, or grant access to your screen. Standalone apps can speak the wire format without using either SDK.
+<h1>
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/assets/brand/lockup.svg">
+<img src="docs/assets/brand/lockup-on-light.svg" alt="Pentad Core" height="72">
+</picture>
+</h1>
+
+**The contract the Pentad apps agree on.**
+
+How an app hands over a job, learns what the desktop can do, and cancels cleanly.<br>A small library for developers. There is nothing here to open or click.
+
+[![License: GPL-3.0-only](https://img.shields.io/badge/license-GPL--3.0--only-869677)](LICENSE)
+[![Node 20+](https://img.shields.io/badge/Node-20%2B-869677)](#try-locally)
+[![Python 3.9+](https://img.shields.io/badge/Python-3.9%2B-869677)](#try-locally)
+
+[What is in it](#whats-in-this-repository) · [Try it](#try-locally) · [Wire format](docs/protocol-v1.md) · [The family](#the-pentad-family)
+
+</div>
+
+Core lets a host send a job, find out what its desktop can actually do, and handle cancellation without importing the Pentad shell. It **does not** install a desktop, start a daemon, ship Qt, or grant access to your screen. Standalone apps can speak the wire format without using either SDK.
 
 ## What's in this repository
 
@@ -38,4 +57,28 @@ The latter sends a raw file-operation payload to `pentad-tools run --protocol 1`
 
 A user may install only Tools. A file operation needs neither a compositor adapter nor a resident worker. A Capture frontend, in contrast, must request a frame from the desktop; OCR/markup work on that frame independently. Don't try to make app-specific state, rendering code or file algorithms part of Core.
 
-[Action registry](docs/actions-v1.md) · [Wire format](docs/protocol-v1.md) · [Platform contract](docs/desktop.md) · [Product migration plan](docs/migration.md) · [UI and interaction standard](docs/ui-contract-v1.md) · [Origin and licensing](NOTICE).
+## The Pentad family
+
+<p align="center">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/assets/family.png">
+<img src="docs/assets/family-on-light.png" alt="The marks of the six pieces: Ring, Capture, Tools, Download, Greeter and Core" width="880">
+</picture>
+</p>
+
+[Pentad](https://github.com/maxxxbond/pentad) is a desktop shell for Hyprland. These are the pieces of it that have a repository of their own. You take the one you need.
+
+- [Ring](https://github.com/maxxxbond/pentad-ring): Your own actions in a round menu under the pointer.
+- [Capture](https://github.com/maxxxbond/pentad-capture): A screenshot editor.
+- [Tools](https://github.com/maxxxbond/pentad-tools): Small jobs on files, in a window or from a script.
+- [Download](https://github.com/maxxxbond/pentad-downloader): Saves what a link points at. An extension for Pentad.
+- [Greeter](https://github.com/maxxxbond/pentad-greeter): A login screen for greetd. Experimental.
+- **Core**: The contracts the apps share. For developers.
+
+The marks are cut like the Pentad mark: straight cuts, clear gaps, light from the upper left. The palest stone in each one stands for your work.
+
+Technology should give us time back, not take it. That is the idea behind Pentad, and each piece is held to it: it does its one job and gets out of the way.
+
+## More
+
+[Action registry](docs/actions-v1.md) · [Wire format](docs/protocol-v1.md) · [Platform contract](docs/desktop.md) · [Product migration plan](docs/migration.md) · [UI and interaction standard](docs/ui-contract-v1.md) · [Origin and licensing](NOTICE) · [GPL-3.0-only](LICENSE)
