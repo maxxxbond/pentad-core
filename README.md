@@ -70,8 +70,8 @@ A user may install only Tools. A file operation needs neither a compositor adapt
 
 - [Ring](https://github.com/maxxxbond/pentad-ring): Your own actions in a round menu under the pointer.
 - [Capture](https://github.com/maxxxbond/pentad-capture): A screenshot editor.
-- [Tools](https://github.com/maxxxbond/pentad-tools): Small jobs on files, in a side panel or from a script.
-- [Download](https://github.com/maxxxbond/pentad-downloader): Saves what a link points at. An extension for Pentad.
+- [Tools](https://github.com/maxxxbond/pentad-tools): Your file tools, in a side panel or from a script.
+- [Download](https://github.com/maxxxbond/pentad-downloader): Saves what a link points at. An extension for Pentad and Tools.
 - [Greeter](https://github.com/maxxxbond/pentad-greeter): A login screen for greetd. Experimental.
 - **Core**: The contracts the apps share. For developers.
 
